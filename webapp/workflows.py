@@ -14,6 +14,12 @@ from scripts import process_yp_invoice
 from scripts import process_yp_packing
 
 from .extractors import extract_order_control
+from .order_control_store import (
+    connect_order_control,
+    database_exists,
+    get_order_control_db_path,
+    invoice_records_from_database,
+)
 
 
 WorkflowProgress = Callable[[int, str], None]
@@ -111,6 +117,30 @@ def _build_database(raw_jsonl: Path, output_dir: Path) -> tuple[Any, dict[str, A
     }
 
 
+def _open_maintained_database_snapshot(output_dir: Path) -> tuple[Any, dict[str, Any]]:
+    source_db = get_order_control_db_path()
+    if not database_exists(source_db):
+        raise WorkflowFailure("Order control database is empty. Import Order control first.")
+    config = process_order_fill.load_config(SCRIPT_DIR / "config.json")
+    db_path = output_dir / config["output"]["database_name"]
+    shutil.copy2(source_db, db_path)
+    conn = connect_order_control(db_path)
+    sheet_summary = conn.execute(
+        """
+        SELECT sheet_name, table_name, COUNT(*) AS rows, 0 AS status_records, 'sqlite' AS status
+        FROM order_control_headers
+        GROUP BY sheet_name, table_name
+        ORDER BY sheet_name
+        """
+    ).fetchall()
+    return conn, {
+        "database": str(db_path),
+        "source_database": str(source_db),
+        "sheet_summary": _json_ready(sheet_summary),
+        "config": "config.json",
+    }
+
+
 def _run_order_fill(conn, data_form: Path, output_dir: Path) -> tuple[dict[str, Any], Path]:
     config = process_order_fill.load_config(SCRIPT_DIR / "config.json")
     output_cfg = config["output"]
@@ -167,7 +197,13 @@ def _run_order_fill(conn, data_form: Path, output_dir: Path) -> tuple[dict[str, 
     return _json_ready(summary), output_xlsx
 
 
-def _run_invoice(raw_jsonl: Path, data_form: Path, invoice_template: Path, output_dir: Path) -> dict[str, Any]:
+def _run_invoice(
+    raw_jsonl: Path | None,
+    conn,
+    data_form: Path,
+    invoice_template: Path,
+    output_dir: Path,
+) -> dict[str, Any]:
     config = process_yp_invoice.load_config(SCRIPT_DIR / "config_yp_invoice.json")
     output_cfg = config["output"]
     output_xlsx = output_dir / process_yp_invoice.derive_output_name(
@@ -177,7 +213,12 @@ def _run_invoice(raw_jsonl: Path, data_form: Path, invoice_template: Path, outpu
     log_csv = output_dir / output_cfg["match_log_name"]
     summary_path = output_dir / output_cfg["summary_name"]
 
-    order_records, sheet_summary = process_yp_invoice.collect_order_records(raw_jsonl, config)
+    if raw_jsonl and raw_jsonl.exists():
+        order_records, sheet_summary = process_yp_invoice.collect_order_records(raw_jsonl, config)
+    else:
+        if conn is None:
+            raise WorkflowFailure("YP invoice requires Order control records.")
+        order_records, sheet_summary = invoice_records_from_database(conn, config)
     waiting_by_article = process_yp_invoice.aggregate_records(order_records)
     data_articles = process_yp_invoice.collect_data_form_articles(data_form, config)
     output_xlsx, log_rows = process_yp_invoice.fill_invoice(
@@ -298,14 +339,17 @@ def run_selected_workflows(run: WorkflowRun, progress: WorkflowProgress) -> tupl
     data_form_for_packing = run.files.completed_data_form
 
     try:
-        raw_jsonl = run.work_dir / "order_control_raw_rows.jsonl"
+        raw_jsonl: Path | None = run.work_dir / "order_control_raw_rows.jsonl"
         if needs_order_control:
-            if not run.files.order_control:
-                raise WorkflowFailure("Order control file is required.")
-            progress(12, "Extracting Order control")
-            summary["extract"] = extract_order_control(run.files.order_control, raw_jsonl, ROOT_DIR)
-            progress(28, "Building temporary SQLite database")
-            conn, database_summary = _build_database(raw_jsonl, run.output_dir)
+            if run.files.order_control:
+                progress(12, "Extracting Order control")
+                summary["extract"] = extract_order_control(run.files.order_control, raw_jsonl, ROOT_DIR)
+                progress(28, "Building temporary SQLite database")
+                conn, database_summary = _build_database(raw_jsonl, run.output_dir)
+            else:
+                progress(20, "Loading maintained Order control database")
+                raw_jsonl = None
+                conn, database_summary = _open_maintained_database_snapshot(run.output_dir)
             summary["order_control"] = database_summary
 
         if "order_fill" in selected:
@@ -325,6 +369,7 @@ def run_selected_workflows(run: WorkflowRun, progress: WorkflowProgress) -> tupl
             progress(65, "Generating YP invoice")
             summary["yp_invoice"] = _run_invoice(
                 raw_jsonl,
+                conn,
                 run.files.data_form,
                 run.files.invoice_template,
                 run.output_dir,
@@ -350,4 +395,3 @@ def run_selected_workflows(run: WorkflowRun, progress: WorkflowProgress) -> tupl
     finally:
         if conn is not None:
             conn.close()
-

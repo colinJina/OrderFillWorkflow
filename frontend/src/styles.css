@@ -88,6 +88,10 @@ input {
   grid-column: span 1;
 }
 
+.panel--order-control {
+  grid-column: 1 / -1;
+}
+
 .ui-card {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -247,6 +251,13 @@ input {
   background: var(--green-soft);
 }
 
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
 .action-row {
   display: flex;
   flex-wrap: wrap;
@@ -378,6 +389,7 @@ input {
 .ui-badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   min-height: 24px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -431,6 +443,7 @@ input {
   border-bottom: 1px solid var(--line);
   text-align: left;
   font-size: 13px;
+  vertical-align: middle;
 }
 
 .ui-table th {
@@ -441,6 +454,112 @@ input {
 
 .ui-table tr:last-child td {
   border-bottom: 0;
+}
+
+.ui-table td strong,
+.ui-table td small,
+.ui-table td span {
+  display: block;
+}
+
+.ui-table td small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.maintenance-toolbar {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto 40px;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.search-box {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.search-box input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.segmented,
+.status-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  background: #fff;
+}
+
+.segmented button,
+.status-toggle button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.segmented button.is-active,
+.status-toggle button.is-active {
+  color: var(--ink);
+  background: var(--paper-strong);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.status-toggle button:last-child.is-active {
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.table-wrap {
+  position: relative;
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.table-wrap .ui-table {
+  border: 0;
+  border-radius: 0;
+}
+
+.table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.table-loading {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+  background: rgba(255, 253, 250, 0.92);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .ui-tooltip {
@@ -504,6 +623,10 @@ input {
   }
 
   .file-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .maintenance-toolbar {
     grid-template-columns: 1fr;
   }
 

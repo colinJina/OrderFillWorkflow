@@ -11,12 +11,20 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
+from .order_control_store import (
+    database_exists as order_control_database_exists,
+    get_order_control_db_path,
+    import_order_control_file,
+    list_order_control_records,
+    update_order_control_status,
+)
 from .workflows import (
     ROOT_DIR,
     WORKFLOW_LABELS,
@@ -51,6 +59,10 @@ class JobRecord:
     zip_path: str | None = None
     download_name: str | None = None
     job_dir: str | None = None
+
+
+class OrderControlStatusPayload(BaseModel):
+    status: str | None = None
 
 
 jobs: dict[str, JobRecord] = {}
@@ -93,12 +105,16 @@ def parse_workflow_selection(value: str) -> list[str]:
     return result
 
 
-def validate_requested_files(selected: list[str], available: dict[str, bool]) -> list[str]:
+def validate_requested_files(
+    selected: list[str],
+    available: dict[str, bool],
+    order_control_db_available: bool = False,
+) -> list[str]:
     missing: list[str] = []
     needs_order_control = "order_fill" in selected or "yp_invoice" in selected
     needs_data_form = "order_fill" in selected or "yp_invoice" in selected
-    if needs_order_control and not available.get("order_control"):
-        missing.append("Order control.xls")
+    if needs_order_control and not available.get("order_control") and not order_control_db_available:
+        missing.append("Order control database or Order control.xls")
     if needs_data_form and not available.get("data_form"):
         missing.append("Data form.xlsx")
     if "yp_invoice" in selected and not available.get("invoice_template"):
@@ -209,6 +225,43 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/order-control")
+def get_order_control_records(
+    search: str = "",
+    status: str = Query("all", pattern="^(all|blank|待装柜)$"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    return list_order_control_records(search=search, status=status, limit=limit, offset=offset)
+
+
+@app.patch("/api/order-control/{record_id}/status")
+def patch_order_control_status(record_id: int, payload: OrderControlStatusPayload) -> dict[str, Any]:
+    try:
+        row = update_order_control_status(record_id, payload.status)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"message": str(exc)}) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail={"message": str(exc)}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"message": str(exc)}) from exc
+    return {"row": row}
+
+
+@app.post("/api/order-control/import")
+async def import_order_control(order_control_file: UploadFile = File(...)) -> dict[str, Any]:
+    import_dir = RUNTIME_DIR / "order-control-imports"
+    import_dir.mkdir(parents=True, exist_ok=True)
+    upload_path = await save_upload(order_control_file, import_dir, "order-control.xls")
+    if not upload_path:
+        raise HTTPException(status_code=400, detail={"message": "Order control file is required."})
+    try:
+        summary = import_order_control_file(upload_path)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail={"message": str(exc)}) from exc
+    return {"summary": summary}
+
+
 @app.post("/api/jobs")
 async def create_job(
     workflows: str = Form(...),
@@ -233,6 +286,7 @@ async def create_job(
             "invoice_template": invoice_template_file is not None,
             "packing_template": packing_template_file is not None,
         },
+        order_control_db_available=order_control_database_exists(get_order_control_db_path()),
     )
     if missing:
         raise HTTPException(
