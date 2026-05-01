@@ -1,0 +1,31 @@
+{
+  "status_filter": "待装柜",
+  "if_not_found": 0,
+  "source": {
+    "status_header": "当前产品状态",
+    "article_header": "货号",
+    "quantity_header": "订单数量",
+    "unit_price_header": "外销单价",
+    "total_price_header": "外销总价",
+    "prefer_last_duplicate_header": true,
+    "article_extract": "last_digit_group"
+  },
+  "data_form": {
+    "article_header": "Article number"
+  },
+  "target": {
+    "worksheet": null,
+    "start_row": 20,
+    "article_col": 5,
+    "description_col": 7,
+    "quantity_col": 21,
+    "unit_price_col": 24,
+    "amount_col": 29,
+    "total_label": "TOTAL"
+  },
+  "output": {
+    "xlsx_suffix": "待装柜发票",
+    "match_log_name": "YP invoice 匹配日志.csv",
+    "summary_name": "yp_invoice_run_summary.json"
+  }
+}

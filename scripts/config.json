@@ -1,0 +1,32 @@
+{
+  "status_filter": "待装柜",
+  "if_not_found": 0,
+  "source": {
+    "status_header": "当前产品状态",
+    "article_header": "货号",
+    "quantity_header": "订单数量",
+    "prefer_last_duplicate_header": true,
+    "article_extract": "last_digit_group"
+  },
+  "target": {
+    "article_header": "Article number",
+    "quantity_header": "数量",
+    "calculated_columns": {
+      "pcs_header": "Pcs",
+      "box_count_header": "箱数",
+      "net_weight_factor_header": "NW outer carton (kg)",
+      "total_net_weight_header": "总净重",
+      "gross_weight_header": "GW outer carton (kg)",
+      "total_gross_weight_header": "总毛重",
+      "volume_header": "Volume outer carton (kg)",
+      "total_volume_header": "总体积"
+    }
+  },
+  "output": {
+    "xlsx_suffix": "待装柜数量",
+    "database_name": "order_control.sqlite",
+    "match_log_name": "匹配日志.csv",
+    "validation_csv_name": "校验报告.csv",
+    "validation_json_name": "validation_report.json"
+  }
+}

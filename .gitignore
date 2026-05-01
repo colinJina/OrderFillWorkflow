@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.runtime/
+.tmp/
+.playwright-mcp/
+node_modules/
+frontend/dist/
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo
+order-fill-webapp.png
+npm-debug.log*
+
+# 忽略 input 和 output 文件夹下的所有文件，但保留 README
+input/*
+!input/README.txt
+!input/README.md
+output/*
+!output/README.txt
+!output/README.md
+
+# 忽略本地临时运行的 work 目录
+work/

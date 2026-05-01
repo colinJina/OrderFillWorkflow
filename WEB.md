@@ -1,0 +1,59 @@
+# Web 化运行说明
+
+这个版本在现有三条 Python 工作流外包了一层 FastAPI API 和 Vite React 单页界面，业务规则仍然来自 `scripts` 目录里的配置和处理脚本。
+
+## 后端
+
+```powershell
+python -m uvicorn webapp.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+接口：
+
+- `POST /api/jobs`：multipart 上传文件，`workflows` 使用 JSON 数组或逗号分隔字符串。
+- `GET /api/jobs/{id}`：查询任务状态、进度、摘要和错误。
+- `GET /api/jobs/{id}/download`：下载 zip；响应完成后清理该任务临时目录。
+
+上传字段：
+
+- `order_control_file`
+- `data_form_file`
+- `completed_data_form_file`
+- `invoice_template_file`
+- `packing_template_file`
+
+`.xls` 默认用 Python `xlrd` 抽取。Windows 上如需回退到 OLEDB PowerShell 抽取器，可设置：
+
+```powershell
+$env:ORDERFILL_OLEDB_FALLBACK = "1"
+```
+
+也可以强制指定：
+
+```powershell
+$env:ORDERFILL_EXTRACTOR = "python"
+$env:ORDERFILL_EXTRACTOR = "oledb"
+```
+
+## 前端
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Vite 开发服会把 `/api` 代理到 `http://127.0.0.1:8000`。
+
+生产构建：
+
+```powershell
+cd frontend
+npm run build
+```
+
+如果 `frontend/dist` 存在，FastAPI 会直接托管构建后的单页界面。
+
+## 清理策略
+
+每个任务写入 `.runtime/jobs/{job_id}`。下载完成后立即删除；未下载或失败任务会在 API 被调用时按 12 小时 TTL 清理。服务重启后内存状态会丢失，不保存历史记录。

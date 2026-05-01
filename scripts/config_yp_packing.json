@@ -1,0 +1,38 @@
+{
+  "data_form": {
+    "article_header": "Article number",
+    "headers": {
+      "quantity": "数量",
+      "pcs_per_ctn": "Pcs",
+      "total_ctn": "箱数",
+      "nw_outer": "NW outer carton (kg)",
+      "gw_outer": "GW outer carton (kg)",
+      "total_nw": "总净重",
+      "total_gw": "总毛重",
+      "cbm": "总体积"
+    },
+    "article_extract": "last_digit_group"
+  },
+  "target": {
+    "worksheet": null,
+    "start_row": 18,
+    "article_col": 1,
+    "description_col": 3,
+    "quantity_col": 15,
+    "pcs_per_ctn_col": 18,
+    "total_ctn_col": 20,
+    "nw_outer_col": 22,
+    "gw_outer_col": 25,
+    "total_nw_col": 28,
+    "total_gw_col": 31,
+    "cbm_col": 34,
+    "total_by_container_label": "TOTALBYCONTAINER:",
+    "total_label": "TOTAL:"
+  },
+  "output": {
+    "xlsx_suffix": "待装柜装箱单",
+    "match_log_name": "YP packing list 检查日志.csv",
+    "summary_name": "yp_packing_run_summary.json",
+    "report_name": "YP packing list 检查报告.md"
+  }
+}
