@@ -59,6 +59,23 @@ npm run build
 
 如果 `frontend/dist` 存在，FastAPI 会直接托管构建后的单页界面。
 
+## Docker 部署
+
+仓库根目录已经提供 `Dockerfile` 和 `docker-compose.yml`，推荐直接用 Compose 启动：
+
+```powershell
+docker compose up -d --build
+```
+
+启动后访问 `http://localhost:8000`。容器会自动构建前端并由同一个 FastAPI 进程同时提供页面和 API。
+
+为了保留上传文件、任务结果和长期维护库，Compose 会把这些目录挂载到宿主机：
+
+- `input`
+- `output`
+- `work`
+- `.runtime`
+
 ## 清理策略
 
 每个任务写入 `.runtime/jobs/{job_id}`。下载完成后立即删除；未下载或失败任务会在 API 被调用时按 12 小时 TTL 清理。服务重启后内存状态会丢失，不保存历史记录。

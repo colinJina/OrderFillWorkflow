@@ -31,6 +31,29 @@
 
 如果同名输出 Excel 正在被打开，脚本会自动生成一个带时间戳的新 Excel 文件，避免覆盖失败。
 
+## Docker 部署
+
+仓库根目录已经提供了 `Dockerfile` 和 `docker-compose.yml`，可以直接用 Docker 运行整套 Web 服务：
+
+```powershell
+docker compose up -d --build
+```
+
+启动后访问 `http://localhost:8000`。镜像会先构建前端，再由 FastAPI 统一托管页面和 API。
+
+Compose 会把这些目录挂载到宿主机，方便保留输入文件、输出结果和维护库：
+
+- `input`
+- `output`
+- `work`
+- `.runtime`
+
+如果你想停止服务：
+
+```powershell
+docker compose down
+```
+
 ## 校验规则
 
 脚本会在回填 Excel 之前先生成校验报告。校验不通过时会停止回填，避免把错误状态写进结果表。

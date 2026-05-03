@@ -1,0 +1,12 @@
+services:
+  order-fill-workflow:
+    build:
+      context: .
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    volumes:
+      - ./input:/app/input
+      - ./output:/app/output
+      - ./work:/app/work
+      - ./.runtime:/app/.runtime
