@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -42,6 +43,63 @@ def quote_ident(name: str) -> str:
 def database_exists(db_path: Path | None = None) -> bool:
     path = db_path or ORDER_CONTROL_DB
     return path.exists() and path.stat().st_size > 0
+
+
+def _raw_cell_columns(row: sqlite3.Row) -> list[str]:
+    columns = [key for key in row.keys() if re.fullmatch(r"c\d+", key)]
+    return sorted(columns, key=lambda name: int(name[1:]))
+
+
+def load_preserved_order_control_statuses(db_path: Path | None = None, config: dict[str, Any] | None = None) -> dict[str, list[Any]]:
+    path = db_path or ORDER_CONTROL_DB
+    if not database_exists(path):
+        return {}
+
+    config = config or process_order_fill.load_config(SCRIPT_DIR / "config.json")
+    status_header = config["source"]["status_header"]
+    prefer_last = bool(config["source"].get("prefer_last_duplicate_header", True))
+
+    with connect_order_control(path) as conn:
+        status_columns: dict[str, int] = {}
+        for row in conn.execute(
+            """
+            SELECT sheet_name, col_index
+            FROM order_control_headers
+            WHERE col_name = ?
+            ORDER BY sheet_name, col_index
+            """,
+            (status_header,),
+        ):
+            sheet_name = row["sheet_name"]
+            col_index = int(row["col_index"]) - 1
+            if prefer_last or sheet_name not in status_columns:
+                status_columns[sheet_name] = col_index
+
+        raw_cell_columns = [
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(order_control_raw_rows)").fetchall()
+            if re.fullmatch(r"c\d+", str(row["name"]))
+        ]
+        if not raw_cell_columns:
+            return {}
+
+        preserved: dict[str, list[Any]] = {}
+        query = f"""
+            SELECT s.sheet_name, s.source_row, s.current_product_status, {", ".join([f"r.{column}" for column in raw_cell_columns])}
+            FROM order_control_status_records AS s
+            JOIN order_control_raw_rows AS r
+              ON r.sheet_name = s.sheet_name
+             AND r.source_row = s.source_row
+            ORDER BY s.sheet_name, s.source_row, s.id
+        """
+        for row in conn.execute(query):
+            sheet_name = row["sheet_name"]
+            status_idx = status_columns.get(sheet_name)
+            cells = [row[column] for column in raw_cell_columns]
+            signature = process_order_fill.row_signature(sheet_name, cells, status_idx)
+            preserved.setdefault(signature, []).append(row["current_product_status"])
+
+    return preserved
 
 
 def connect_order_control(db_path: Path | None = None) -> sqlite3.Connection:
@@ -200,12 +258,14 @@ def update_order_control_status(record_id: int, status: str | None, db_path: Pat
 def import_order_control_file(source_path: Path) -> dict[str, Any]:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
+    preserved_statuses = load_preserved_order_control_statuses(ORDER_CONTROL_DB)
     extraction = extract_order_control(source_path, ORDER_CONTROL_RAW_JSONL, ROOT_DIR)
     config = process_order_fill.load_config(SCRIPT_DIR / "config.json")
     conn, sheet_summary = process_order_fill.build_database(
         ORDER_CONTROL_RAW_JSONL,
         ORDER_CONTROL_DB,
         config,
+        preserved_statuses=preserved_statuses,
     )
     try:
         status_counts = get_status_counts(ORDER_CONTROL_DB)
@@ -215,6 +275,7 @@ def import_order_control_file(source_path: Path) -> dict[str, Any]:
         "database": str(ORDER_CONTROL_DB),
         "raw_jsonl": str(ORDER_CONTROL_RAW_JSONL),
         "extract": extraction,
+        "preserved_status_rows": sum(len(values) for values in preserved_statuses.values()),
         "sheet_summary": [list(item) for item in sheet_summary],
         "status_counts": status_counts,
         "imported_at": datetime.now().isoformat(timespec="seconds"),

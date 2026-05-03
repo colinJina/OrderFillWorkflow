@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import shutil
 import unittest
 import uuid
@@ -7,7 +8,9 @@ from pathlib import Path
 import openpyxl
 
 from webapp.extractors import extract_with_python
+from webapp.order_control_store import load_preserved_order_control_statuses
 from webapp.main import parse_workflow_selection, safe_filename, validate_requested_files
+from scripts.process_order_fill import build_database
 
 
 class WebAppCoreTests(unittest.TestCase):
@@ -56,6 +59,71 @@ class WebAppCoreTests(unittest.TestCase):
         self.assertEqual(rows[0]["sheet_name"], "Orders")
         self.assertEqual(rows[1]["source_row"], 2)
         self.assertEqual(rows[1]["cells"], ["A-100", 12])
+
+    def test_order_control_import_preserves_existing_statuses(self):
+        tmp_root = Path.cwd() / ".tmp" / "tests"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        tmp_path = tmp_root / f"order-control-{uuid.uuid4().hex}"
+        tmp_path.mkdir()
+        self.addCleanup(shutil.rmtree, tmp_path, True)
+
+        raw_jsonl = tmp_path / "order-control.jsonl"
+        db_path = tmp_path / "order-control.sqlite"
+        config_path = Path.cwd() / "scripts" / "config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+
+        raw_jsonl.write_text(
+            "\n".join(
+                [
+                    json.dumps(
+                        {
+                            "sheet_name": "Orders",
+                            "source_row": 1,
+                            "cells": [
+                                "货号",
+                                "订单数量",
+                                "当前产品状态",
+                                "外销合同号",
+                                "进仓编号",
+                                "包装方式",
+                            ],
+                        },
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(
+                        {
+                            "sheet_name": "Orders",
+                            "source_row": 2,
+                            "cells": ["A-100", 12, "", "C-1", "I-1", "Box"],
+                        },
+                        ensure_ascii=False,
+                    ),
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        conn, _ = build_database(raw_jsonl, db_path, config)
+        try:
+            conn.execute(
+                "UPDATE order_control_status_records SET current_product_status = ? WHERE id = 1",
+                ("待装柜",),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        preserved = load_preserved_order_control_statuses(db_path, config)
+        rebuilt_db = tmp_path / "order-control-rebuilt.sqlite"
+        conn, _ = build_database(raw_jsonl, rebuilt_db, config, preserved_statuses=preserved)
+        try:
+            row = conn.execute(
+                "SELECT current_product_status FROM order_control_status_records WHERE id = 1"
+            ).fetchone()
+        finally:
+            conn.close()
+
+        self.assertEqual(row[0], "待装柜")
 
 
 if __name__ == "__main__":

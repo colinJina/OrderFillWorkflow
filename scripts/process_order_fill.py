@@ -3,7 +3,7 @@ import csv
 import json
 import re
 import sqlite3
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +13,42 @@ import openpyxl
 def load_config(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def _normalize_signature_value(value):
+    if value is None:
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, datetime):
+        return value.isoformat(sep=" ", timespec="seconds")
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return ""
+        if re.fullmatch(r"-?\d+", text):
+            return int(text)
+        if re.fullmatch(r"-?\d+\.\d+", text):
+            number = float(text)
+            return int(number) if number.is_integer() else round(number, 10)
+        return text
+    return value
+
+
+def _trim_empty_tail(cells: list) -> list:
+    trimmed = list(cells)
+    while trimmed and trimmed[-1] is None:
+        trimmed.pop()
+    return trimmed
+
+
+def row_signature(sheet_name: str, cells: list, status_idx: int | None = None) -> str:
+    normalized_cells = [
+        _normalize_signature_value(cell)
+        for idx, cell in enumerate(_trim_empty_tail(list(cells)))
+        if status_idx is None or idx != status_idx
+    ]
+    return json.dumps([sheet_name, normalized_cells], ensure_ascii=False, separators=(",", ":"))
 
 
 def quote_ident(name: str) -> str:
@@ -147,7 +183,12 @@ def load_raw_jsonl(raw_jsonl: Path):
     return by_sheet, max_cols
 
 
-def build_database(raw_jsonl: Path, db_path: Path, config: dict):
+def build_database(
+    raw_jsonl: Path,
+    db_path: Path,
+    config: dict,
+    preserved_statuses: dict[str, list] | None = None,
+):
     if db_path.exists():
         db_path.unlink()
 
@@ -161,6 +202,10 @@ def build_database(raw_jsonl: Path, db_path: Path, config: dict):
     by_sheet, max_cols = load_raw_jsonl(raw_jsonl)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
+    preserved_status_queues = {
+        signature: deque(statuses)
+        for signature, statuses in (preserved_statuses or {}).items()
+    }
 
     raw_cols = [f"c{i:03d} TEXT" for i in range(1, max_cols + 1)]
     conn.execute(
@@ -297,6 +342,10 @@ def build_database(raw_jsonl: Path, db_path: Path, config: dict):
                     continue
                 status_raw = cells[status_idx] if status_idx < len(cells) else None
                 status = str(status_raw).strip() if status_raw is not None and str(status_raw).strip() else None
+                signature = row_signature(sheet_name, cells, status_idx)
+                preserved_queue = preserved_status_queues.get(signature)
+                if preserved_queue is not None and len(preserved_queue) > 0:
+                    status = preserved_queue.popleft()
 
                 def cell_at(idx):
                     return cells[idx] if idx is not None and idx < len(cells) else None

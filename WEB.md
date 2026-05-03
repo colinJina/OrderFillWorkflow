@@ -15,7 +15,9 @@ python -m uvicorn webapp.main:app --host 127.0.0.1 --port 8100 --reload
 - `GET /api/jobs/{id}/download`：下载 zip；响应完成后清理该任务临时目录。
 - `GET /api/order-control`：读取项目级 `output/order_control.sqlite` 中的 Order control 行，支持 `search`、`status=all|blank|待装柜`。
 - `PATCH /api/order-control/{id}/status`：维护单行 `current_product_status`，只允许空或 `待装柜`。
-- `POST /api/order-control/import`：上传最新 `Order control.xls` 并重建项目级 SQLite 维护库。
+- `POST /api/order-control/import`：上传最新 `Order control.xls` 并刷新项目级 SQLite 维护库。
+
+当前实现会先按行内容签名匹配已有记录，再重建 SQLite 维护库并保留已存在的 `current_product_status`。新增行会按导入文件初始化，已存在行的状态会尽量延续。
 
 上传字段：
 
